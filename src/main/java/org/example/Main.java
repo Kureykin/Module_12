@@ -11,6 +11,6 @@ public class Main {
 
         new NumConverter(15).convert();
 
-      
+
     }
 }
