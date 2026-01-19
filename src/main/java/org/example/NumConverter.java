@@ -1,7 +1,6 @@
 package org.example;
 
 
-import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.concurrent.*;
 
@@ -9,14 +8,13 @@ import java.util.stream.IntStream;
 
 public class NumConverter {
 
-    private volatile String result;
+    private volatile boolean isEdited;
     private int[] nums;
-
 
     private SynchronousQueue<String> resultQueue = new SynchronousQueue<>();
     private CyclicBarrier barrier = new CyclicBarrier(4);
 
-    ExecutorService executor = Executors.newFixedThreadPool(4);
+    ScheduledExecutorService executor = Executors.newScheduledThreadPool(4);
 
     public NumConverter(int num) {
         nums = IntStream.range(1, num + 1).toArray();
@@ -24,88 +22,82 @@ public class NumConverter {
 
     public void convert() {
 
-        for (int num: nums) {
-            result = null;
+        executor.execute(this::fizz);
+        executor.execute(this::buzz);
+        executor.execute(this::fizzbuzz);
+        executor.scheduleWithFixedDelay(this::number, 0, 1, TimeUnit.SECONDS);
 
-            Future<?> A = executor.submit(new Runnable() {
-                @Override
-                public void run() {
-                    fizz(num);
-                }
-            }); //fizz
-            Future<?> B = executor.submit(new Runnable() {
-                @Override
-                public void run() {
-                    buzz(num);
-                }
-            }); //buzz
-            Future<?> C = executor.submit(new Runnable() {
-                @Override
-                public void run() {
-                    fizzbuzz(num);
-                }
-            }); //fizzbuzz
-            Future<?> D = executor.submit(new Runnable() {
-                @Override
-                public void run() {
-                    number();
-                }
-            });
+        for (int num: nums) {
+            isEdited = false;
 
             try {
                 barrier.await();
-                resultQueue.put(Objects.requireNonNullElseGet(result, () -> Integer.toString(num)));
+                barrier.await();
+                if (!isEdited) {
+                    addToQueue(Integer.toString(num));
+                }
 
-                D.get();
-            }catch (InterruptedException | BrokenBarrierException | ExecutionException e) {
+            }catch (InterruptedException | BrokenBarrierException e) {
                 throw new RuntimeException(e);
             }
         }
-
-        executor.shutdown();
+        executor.shutdownNow();
     }
 
-    private synchronized void resultChange(String text) {
-        result = text;
+    private synchronized void addToQueue(String text) throws InterruptedException {
+        resultQueue.put(text);
     }
 
 
     private void number() {
-        try {
-            System.out.print(resultQueue.take() + ", ");
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+        while (!Thread.currentThread().isInterrupted()) {
+            try {
+                System.out.print(resultQueue.take() + ", ");
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
-    private void fizz(int num) {
-        if (num % 3 == 0 && num % 5 != 0) {
-            resultChange("fizz");
-        }
-        try {
-            barrier.await();
-        }catch (InterruptedException | BrokenBarrierException e) {
-            throw new RuntimeException(e);
-        }
-    }
-    private void buzz(int num) {
-
-        if (num % 3 != 0 && num % 5 == 0) {
-            resultChange("buzz");
-        }
-        try {
-            barrier.await();
-        }catch (InterruptedException | BrokenBarrierException e) {
-            throw new RuntimeException(e);
+    private void fizz() {
+        for (int num: nums) {
+            try {
+                barrier.await();
+                if (num % 3 == 0 && num % 5 != 0) {
+                    addToQueue("fizz");
+                    isEdited = true;
+                }
+                barrier.await();
+            } catch (InterruptedException | BrokenBarrierException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
-    private void fizzbuzz(int num) {
-        if (num % 3 == 0 && num % 5 == 0) {
-            resultChange("fizzbuzz");
+    private void buzz() {
+        for (int num: nums) {
+            try {
+                barrier.await();
+                if (num % 3 != 0 && num % 5 == 0) {
+                    addToQueue("buzz");
+                    isEdited = true;
+                }
+                barrier.await();
+            } catch (InterruptedException | BrokenBarrierException e) {
+                throw new RuntimeException(e);
+            }
         }
-        try {
-            barrier.await();
-        }catch (InterruptedException | BrokenBarrierException e) {
-            throw new RuntimeException(e);
+    }
+    private void fizzbuzz() {
+        for (int num: nums) {
+            try {
+                barrier.await();
+                if (num % 3 == 0 && num % 5 == 0) {
+                    addToQueue("fizzbuzz");
+                    isEdited = true;
+                }
+                barrier.await();
+            } catch (InterruptedException | BrokenBarrierException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 }
